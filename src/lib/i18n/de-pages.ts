@@ -54,6 +54,10 @@ export const DE_ABOUT: AboutStrings = {
       body: "Wir haben keine Verbindung zu Apple Inc. Die Seite ist kostenlos und finanziert sich über klar gekennzeichnete Werbung. Die Hintergrundbilder sind für die private Nutzung auf deinen eigenen Geräten gedacht; siehe unsere [Nutzungsbedingungen](/terms) (auf Englisch).",
     },
     {
+      title: "Noch eine Seite von mir",
+      body: "Hintergrundbilder sind nicht das Einzige, was ich mache. Auf Online Color Page veröffentliche ich [kostenlose Ausmalbilder zum Ausdrucken](https://onlinecolorpage.com/): eigene Strichzeichnungen, die du als PDF herunterlädst und zu Hause, in der Schule oder in der Bibliothek ausdruckst (die Seite ist auf Englisch). Es gilt dasselbe wie hier: kostenlos, ohne Anmeldung, und du bekommst die vollständige Datei.",
+    },
+    {
       title: "Kontakt",
       body: "Du hast einen Wunsch für ein Hintergrundbild, Feedback oder eine Idee für eine Zusammenarbeit? Besuche unsere [Kontaktseite](/de/contact) oder schreib an [{email}](mailto:{email}). Kreative, die ihre Werke ohne Erlaubnis hier finden, erreichen uns über unsere [Urheberrechtsseite](/dmca) (auf Englisch).",
     },

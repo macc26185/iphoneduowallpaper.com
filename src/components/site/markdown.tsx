@@ -20,11 +20,13 @@ export function Markdown({ content }: { content: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          // "noopener" alone closes the tabnabbing hole; "noreferrer" also stripped the Referer header,
+          // which hid every outbound click from the site being linked to. Links stay followed.
           a: ({ href = "", children }) =>
             href.startsWith("/") || href.startsWith("#") ? (
               <Link href={href}>{children}</Link>
             ) : (
-              <a href={href} target="_blank" rel="noopener noreferrer">
+              <a href={href} target="_blank" rel="noopener">
                 {children}
               </a>
             ),

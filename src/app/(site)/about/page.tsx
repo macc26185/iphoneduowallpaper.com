@@ -135,6 +135,18 @@ export default async function AboutPage() {
             </a>
             . Wallpapers are for personal use on your own devices; see the <Link href="/terms">Terms of Use</Link>.
           </p>
+          {/* The one place a link to my other site belongs: a page written in the first person, where the
+              sentence says plainly that both sites are mine. Followed — no rel="nofollow" — and without
+              "noreferrer", so the visit arrives there as a referral instead of as direct traffic. */}
+          <h2>Another site I run</h2>
+          <p>
+            Wallpapers are not the only thing I make. On Online Color Page I publish{" "}
+            <a href="https://onlinecolorpage.com/" target="_blank" rel="noopener">
+              free printable coloring pages
+            </a>{" "}
+            &mdash; original line art you download as a PDF and print at home, in a classroom or at a library. The
+            rules there are the ones I keep here: free, no sign-up, and the file you get is the full one.
+          </p>
           <h2>Get in touch</h2>
           <p>
             Have a wallpaper request, feedback or a partnership idea? Visit the <Link href="/contact">contact page</Link>{" "}

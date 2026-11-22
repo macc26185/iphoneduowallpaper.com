@@ -54,6 +54,10 @@ export const ZH_ABOUT: AboutStrings = {
       body: "我们与 Apple Inc. 没有任何关联。网站免费使用，由明确标识的广告支持。壁纸仅供在你自己的设备上个人使用，详见[使用条款](/terms)（英文）。",
     },
     {
+      title: "我运营的另一个网站",
+      body: "我做的不只是壁纸。在 Online Color Page 上，我发布[免费可打印的涂色页](https://onlinecolorpage.com/)（英文）：都是原创线稿，下载 PDF 后可以在家里、教室或图书馆打印。规则和这里一样：免费、无需注册，拿到的就是完整文件。",
+    },
+    {
       title: "联系我们",
       body: "想要某种壁纸、有意见反馈或合作想法？欢迎访问[联系页面](/zh/contact)，或发邮件至 [{email}](mailto:{email})。如果创作者发现自己的作品未经许可出现在这里，可以通过[版权页面](/dmca)（英文）联系我们。",
     },

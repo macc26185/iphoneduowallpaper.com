@@ -55,6 +55,10 @@ export const ES_ABOUT: AboutStrings = {
       body: "No tenemos relación con Apple Inc. La web es gratuita y se mantiene con publicidad claramente señalada. Los fondos son para uso personal en tus propios dispositivos; consulta nuestros [Términos de uso](/terms) (en inglés).",
     },
     {
+      title: "Otra web que llevo",
+      body: "Los fondos de pantalla no son lo único que hago. En Online Color Page publico [dibujos para colorear gratis para imprimir](https://onlinecolorpage.com/): láminas originales que descargas en PDF y puedes imprimir en casa, en clase o en la biblioteca (la web está en inglés). Las reglas son las mismas que aquí: gratis, sin registro y te llevas el archivo completo.",
+    },
+    {
       title: "Contacto",
       body: "¿Quieres pedir un fondo, darnos tu opinión o proponernos una colaboración? Visita nuestra [página de contacto](/es/contact) o escríbenos a [{email}](mailto:{email}). Los creadores que encuentren aquí su obra sin permiso pueden escribirnos desde nuestra [página de derechos de autor](/dmca) (en inglés).",
     },

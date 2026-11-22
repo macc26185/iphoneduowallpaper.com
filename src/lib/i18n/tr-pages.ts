@@ -55,6 +55,10 @@ export const TR_ABOUT: AboutStrings = {
       body: "Apple Inc. ile bir bağlantımız yok. Site ücretsizdir ve açıkça belirtilmiş reklamlarla desteklenir. Duvar kağıtları kendi cihazlarınızda kişisel kullanım içindir; [Kullanım Koşulları](/terms) sayfamıza (İngilizce) göz atın.",
     },
     {
+      title: "Yürüttüğüm diğer site",
+      body: "Duvar kağıdı tek işim değil. Online Color Page’de [ücretsiz yazdırılabilir boyama sayfaları](https://onlinecolorpage.com/) yayımlıyorum: PDF olarak indirip evde, sınıfta ya da kütüphanede yazdırabileceğiniz özgün çizimler (site İngilizce). Kurallar buradakiyle aynı: ücretsiz, üyelik yok ve dosyanın tamamını alıyorsunuz.",
+    },
+    {
       title: "Bize ulaşın",
       body: "Duvar kağıdı isteğiniz, geri bildiriminiz ya da bir iş birliği fikriniz mi var? [İletişim sayfamızı](/tr/contact) ziyaret edin ya da [{email}](mailto:{email}) adresine yazın. Eserlerini burada izinsiz bulan sanatçılar [telif hakkı sayfamızdan](/dmca) (İngilizce) bize ulaşabilir.",
     },
