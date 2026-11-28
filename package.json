@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:velocity": "next build --webpack",
     "build:cloudflare": "node scripts/build-cloudflare.mjs",
     "preview": "npm run build:cloudflare && opennextjs-cloudflare preview",
     "check:cloudflare": "node scripts/check-cloudflare.mjs",

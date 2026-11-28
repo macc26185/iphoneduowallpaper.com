@@ -189,3 +189,17 @@ systemctl daemon-reload && systemctl enable --now iphoneduowallpaper-deploy-hook
 Installed on the VPS on 2026-10-26; the nginx site file from before the change is
 saved as `/root/nginx-iphoneduowallpaper.before-deploy-hook`. Re-run a deployment
 from GitHub → Actions → Deploy to VPS → **Run workflow**.
+
+## Superseded by Cloudways Velocity (2026-11-28)
+
+The production origin moved to Cloudways Velocity; see
+[`../velocity/README.md`](../velocity/README.md). Everything above is retained as the
+rollback path to a plain VPS and is still accurate for that purpose, with one exception:
+
+`.github/workflows/deploy.yml` no longer POSTs to `/__deploy`. It was rewritten to verify a
+Velocity release, because on Velocity the hook does not exist and the workflow's hardcoded
+fallback origin was the seller's old server. The timer-based deployer
+([`auto-deploy.sh`](auto-deploy.sh)) is self-contained and still releases `main` every two
+minutes on a VPS that has it installed, so the rollback path does not depend on Actions.
+If you return to a VPS and want push-triggered releases back, restore the hook flow from
+this file's history.

@@ -1,51 +1,69 @@
-name: Deploy to VPS
+name: Verify the Velocity release
 
-# Every push to main asks the server to release it. The server pulls the public repository itself,
-# so this workflow holds no secrets: it rings the server's deploy hook and waits for the result.
+# Cloudways Velocity owns the deployment. Its Git connection rebuilds and restarts the
+# app itself on every push to the connected branch, so this workflow must never trigger
+# a release — it only checks that the app came back up and is really wired to Supabase
+# and R2. The previous version POSTed to a VPS deploy hook at a hardcoded IP; on Velocity
+# that endpoint does not exist, and the IP belonged to the seller's old server.
+#
+# What this proves: the app answers, and its build picked up the public env vars.
+# What it does NOT prove: that *this* commit is the one serving. PM2 keeps the previous
+# release up while a build runs, so a healthy answer can still be the old build. The
+# Cloudways build log for the deployment is the authority on which commit went live.
+#
+# Set the repository variable VELOCITY_APP_URL (Settings > Secrets and variables >
+# Actions > Variables) to the app's own Cloudways URL, with no trailing slash. Point it
+# at https://iphoneduowallpaper.com only after the domain is mapped to Velocity —
+# before that the public domain still resolves to the old origin, and this job would
+# pass by checking the wrong server.
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# A newer push supersedes an older run that is still waiting; the server always releases main.
 concurrency:
-  group: production-deploy
+  group: production-verify
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    environment:
-      name: production
-      url: https://iphoneduowallpaper.com
+    timeout-minutes: 30
     env:
-      SITE: iphoneduowallpaper.com
-      # Talk to the VPS directly, not through Cloudflare's proxy.
-      ORIGIN: ${{ vars.VPS_HOST || '107.172.39.165' }}
+      TARGET: ${{ vars.VELOCITY_APP_URL }}
     steps:
-      - name: Ask the server to release main
-        run: curl -fsS --retry 3 --max-time 20 --resolve "$SITE:443:$ORIGIN" -X POST "https://$SITE/__deploy"
-
-      - name: Wait for this commit to go live
+      - name: Wait for the app to answer
         run: |
-          origin() { curl -fsS --max-time 10 --resolve "$SITE:443:$ORIGIN" "https://$SITE$1" 2>/dev/null || true; }
-          for attempt in $(seq 1 180); do
-            if [ "$(origin /__deploy/live)" = "$GITHUB_SHA" ]; then
-              echo "Live: $GITHUB_SHA"
+          if [ -z "$TARGET" ]; then
+            echo "::error::VELOCITY_APP_URL is not set, so nothing was verified. Set it to the Cloudways app URL under Settings > Secrets and variables > Actions > Variables."
+            exit 1
+          fi
+          echo "Checking $TARGET"
+          for attempt in $(seq 1 80); do
+            if curl -fsS --max-time 10 "$TARGET/api/health" | grep -q '"ok":true'; then
+              echo "Healthy after $attempt attempt(s)."
               exit 0
             fi
-            if [ "$(origin /__deploy/failed)" = "$GITHUB_SHA" ]; then
-              echo "::error::The server could not release $GITHUB_SHA; the previous release is still live. On the VPS: journalctl -u iphoneduowallpaper-deploy -n 100"
-              exit 1
-            fi
-            sleep 10
+            sleep 20
           done
-          echo "::error::$GITHUB_SHA was not live after 30 minutes. On the VPS: journalctl -u iphoneduowallpaper-deploy -n 100"
+          echo "::error::$TARGET/api/health did not return ok within ~27 minutes. Read the build log for the latest deployment in the Cloudways console."
           exit 1
 
-      - name: Check the public site
-        run: curl -fsS --retry 5 --retry-delay 5 --max-time 10 "https://$SITE/api/health"
+      - name: Check the app is really serving content
+        run: |
+          # /api/health touches neither Supabase nor R2, so it cannot stand alone.
+          curl -fsS --retry 5 --retry-delay 5 --max-time 20 "$TARGET/" >/dev/null
+          echo "Homepage OK."
+
+          # The sitemap is built from Supabase and must carry the production origin.
+          # A wrong or missing NEXT_PUBLIC_SITE_URL at BUILD time shows up here first.
+          sitemap="$(curl -fsS --retry 5 --retry-delay 5 --max-time 30 "$TARGET/sitemap.xml")"
+          if ! printf '%s' "$sitemap" | grep -q 'https://iphoneduowallpaper.com/'; then
+            echo "::error::sitemap.xml does not contain https://iphoneduowallpaper.com/ — NEXT_PUBLIC_SITE_URL was probably missing when the app was built."
+            exit 1
+          fi
+          echo "Sitemap OK ($(printf '%s' "$sitemap" | grep -c '<loc>') URLs)."
