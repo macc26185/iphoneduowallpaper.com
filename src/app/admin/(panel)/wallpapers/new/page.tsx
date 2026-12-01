@@ -23,7 +23,7 @@ export default async function UploadPage() {
     <>
       <AdminHeader
         title="Upload wallpapers"
-        description="Write the title, description, About section, crop and search listing right in the queue, so nothing is left to fill in afterwards. Files go straight to Cloudflare R2 and previews are made in your browser."
+        description="Write each title and description right in the queue, so nothing is left to fill in afterwards. Files go straight to Cloudflare R2 and previews are made in your browser."
         back={{ href: "/admin/wallpapers", label: "Wallpapers" }}
       />
       {!isR2Configured || !r2PublicUrl ? (

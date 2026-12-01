@@ -100,6 +100,38 @@ export function StatusToggle({
   );
 }
 
+export const SOURCE_OPTIONS = [
+  { value: "original", label: "Original artwork" },
+  { value: "ai", label: "AI-assisted artwork" },
+  { value: "licensed", label: "Licensed" },
+  { value: "public_domain", label: "Public domain / CC0" },
+] as const;
+
+export function SourceSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id?: string;
+  value: string;
+  onChange: (value: "original" | "ai" | "licensed" | "public_domain") => void;
+}) {
+  return (
+    <select
+      id={id}
+      value={value}
+      onChange={(event) => onChange(event.target.value as "original" | "ai" | "licensed" | "public_domain")}
+      className={selectClass}
+    >
+      {SOURCE_OPTIONS.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function CharCount({ value, max }: { value: string; max: number }) {
   return (
     <span className={cn("text-[12px]", value.length > max ? "text-danger" : "text-fg-3")}>
