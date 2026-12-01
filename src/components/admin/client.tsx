@@ -56,20 +56,24 @@ export function Switch({
 
 export function TagInput({
   name,
+  value,
   defaultValue = [],
   placeholder = "Add a tag and press Enter",
   onChange,
 }: {
   name: string;
+  /** Pass this to drive the tags from outside; leave it out to let the input keep its own. */
+  value?: string[];
   defaultValue?: string[];
   placeholder?: string;
   onChange?: (tags: string[]) => void;
 }) {
-  const [tags, setTags] = useState<string[]>(defaultValue);
+  const [internal, setInternal] = useState<string[]>(defaultValue);
   const [draft, setDraft] = useState("");
+  const tags = value ?? internal;
 
   function commit(values: string[]) {
-    setTags(values);
+    setInternal(values);
     onChange?.(values);
   }
 

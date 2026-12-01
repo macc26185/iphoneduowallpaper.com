@@ -4,7 +4,7 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, ImagePlus, Loader2, Trash2, UploadCloud, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createUploadTicket, createWallpaper } from "@/app/admin/actions/wallpapers";
 import {
@@ -17,29 +17,43 @@ import {
 import { siteUrl } from "@/lib/env";
 import { cn, formatBytes, screenFit, slugify, titleFromFilename } from "@/lib/utils";
 import { Switch, TagInput } from "./client";
+import { FocalPicker } from "./focal-picker";
+import { RichTextEditor } from "./rich-text-editor";
 import { Card, Field, buttonClass, inputClass } from "./ui";
 import {
   CategorySelect,
   CharCount,
   DescriptionWords,
   ChipMultiSelect,
-  SourceSelect,
   StatusToggle,
   type TaxonomyOption,
 } from "./wallpaper-fields";
 
 type ItemStatus = "queued" | "processing" | "uploading" | "saving" | "done" | "error";
 
-interface QueueItem {
+/** What the batch panel sets in one go; every file starts from it and can then go its own way. */
+interface BatchFields {
+  categoryId: string | null;
+  deviceIds: string[];
+  tags: string[];
+  publishStatus: "draft" | "published";
+  isFeatured: boolean;
+}
+
+interface QueueItem extends BatchFields {
   key: string;
   file: File;
   objectUrl: string;
+  // Everything below is per file, because it has to differ from wallpaper to wallpaper.
   title: string;
-  // Per-file, because these have to differ from wallpaper to wallpaper.
   description: string;
+  about: string;
   slug: string;
   seoTitle: string;
   seoDescription: string;
+  focalX: number;
+  focalY: number;
+  lockScreenFriendly: boolean;
   expanded: boolean;
   status: ItemStatus;
   progress: number;
@@ -57,6 +71,8 @@ interface DeviceOption extends TaxonomyOption {
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
 const CONCURRENCY = 2;
 
+const isPending = (item: QueueItem) => item.status === "queued" || item.status === "error";
+
 export function Uploader({
   categories,
   devices,
@@ -70,14 +86,13 @@ export function Uploader({
   const [dragging, setDragging] = useState(false);
   const [running, setRunning] = useState(false);
 
-  const [status, setStatus] = useState<"draft" | "published">("published");
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [deviceIds, setDeviceIds] = useState<string[]>(devices.map((device) => device.id));
-  const [tags, setTags] = useState<string[]>([]);
-  const [sourceType, setSourceType] = useState<"original" | "ai" | "licensed" | "public_domain">("original");
-  const [creditName, setCreditName] = useState("");
-  const [creditUrl, setCreditUrl] = useState("");
-  const [isFeatured, setIsFeatured] = useState(false);
+  const [batch, setBatch] = useState<BatchFields>({
+    categoryId: null,
+    deviceIds: devices.map((device) => device.id),
+    tags: [],
+    publishStatus: "published",
+    isFeatured: false,
+  });
 
   const itemsRef = useRef(items);
   useEffect(() => {
@@ -98,6 +113,12 @@ export function Uploader({
     setItems((current) => current.map((item) => (item.key === key ? { ...item, ...update } : item)));
   }
 
+  /** The panel applies to the batch, so a change there reaches every file still waiting. */
+  function updateBatch(update: Partial<BatchFields>) {
+    setBatch((current) => ({ ...current, ...update }));
+    setItems((current) => current.map((item) => (isPending(item) ? { ...item, ...update } : item)));
+  }
+
   function addFiles(fileList: FileList | File[]) {
     const accepted: QueueItem[] = [];
     for (const file of Array.from(fileList)) {
@@ -111,14 +132,19 @@ export function Uploader({
         continue;
       }
       accepted.push({
+        ...batch,
         key: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 8)}`,
         file,
         objectUrl: URL.createObjectURL(file),
         title: titleFromFilename(file.name),
         description: "",
+        about: "",
         slug: "",
         seoTitle: "",
         seoDescription: "",
+        focalX: 0.5,
+        focalY: 0.5,
+        lockScreenFriendly: false,
         expanded: false,
         status: "queued",
         progress: 0,
@@ -186,16 +212,17 @@ export function Uploader({
         title: item.title.trim() || titleFromFilename(item.file.name),
         slug: item.slug.trim(),
         description: item.description.trim(),
+        about: item.about.trim(),
         seoTitle: item.seoTitle.trim(),
         seoDescription: item.seoDescription.trim(),
-        categoryId,
-        deviceIds,
-        tags,
-        status,
-        isFeatured,
-        sourceType,
-        creditName,
-        creditUrl,
+        categoryId: item.categoryId,
+        deviceIds: item.deviceIds,
+        tags: item.tags,
+        status: item.publishStatus,
+        isFeatured: item.isFeatured,
+        focalX: item.focalX,
+        focalY: item.focalY,
+        lockScreenFriendly: item.lockScreenFriendly,
       });
       if (!result.ok) throw new Error(result.error);
       patch(item.key, { status: "done", progress: 1, resultId: result.data.id });
@@ -207,7 +234,7 @@ export function Uploader({
   }
 
   async function startUpload() {
-    const pending = items.filter((item) => item.status === "queued" || item.status === "error");
+    const pending = items.filter(isPending);
     if (!pending.length) return;
     setRunning(true);
     let succeeded = 0;
@@ -228,11 +255,9 @@ export function Uploader({
     if (succeeded < pending.length) toast.error(`${pending.length - succeeded} upload(s) failed. Check the errors below.`);
   }
 
-  const pendingCount = items.filter((item) => item.status === "queued" || item.status === "error").length;
+  const pendingCount = items.filter(isPending).length;
   const doneCount = items.filter((item) => item.status === "done").length;
-  const missingDescriptions = items.filter(
-    (item) => (item.status === "queued" || item.status === "error") && !item.description.trim(),
-  ).length;
+  const missingDescriptions = items.filter((item) => isPending(item) && !item.description.trim()).length;
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -284,7 +309,11 @@ export function Uploader({
         {items.length ? (
           <Card
             title={`Upload queue (${items.length})`}
-            description={doneCount ? `${doneCount} uploaded` : "Fill in each title and description before uploading"}
+            description={
+              doneCount
+                ? `${doneCount} uploaded`
+                : "Every part of a wallpaper page can be written here, before it goes up"
+            }
             actions={
               !running && doneCount ? (
                 <button
@@ -299,171 +328,16 @@ export function Uploader({
             bodyClassName="p-0"
           >
             <ul className="divide-y divide-line">
-              {items.map((item) => {
-                const warnings = item.width && item.height
-                  ? devices.filter((device) => {
-                      const level = screenFit(item.width!, item.height!, device.width, device.height).level;
-                      return level === "low" || level === "crop";
-                    })
-                  : [];
-                const locked = item.status !== "queued" && item.status !== "error";
-                return (
-                  <li key={item.key} className="flex gap-3 p-3.5 sm:gap-4 sm:p-4">
-                    <img src={item.objectUrl} alt="" className="h-20 w-12 shrink-0 rounded-lg bg-surface object-cover sm:h-24 sm:w-14" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start gap-2">
-                        <input
-                          value={item.title}
-                          onChange={(event) => patch(item.key, { title: event.target.value })}
-                          disabled={locked}
-                          aria-label="Title"
-                          className={cn(inputClass, "py-1.5")}
-                        />
-                        {!locked ? (
-                          <button
-                            type="button"
-                            onClick={() => removeItem(item.key)}
-                            aria-label="Remove"
-                            className="grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface hover:text-danger"
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
-                        ) : null}
-                      </div>
-                      <p className="mt-1.5 truncate text-[12px] text-fg-3">
-                        {item.width ? `${item.width} × ${item.height} · ` : ""}
-                        {formatBytes(item.file.size)} · {item.file.name}
-                      </p>
-                      {warnings.length && item.status !== "done" ? (
-                        <p className="mt-1 flex items-center gap-1 text-[12px] text-warning">
-                          <AlertTriangle className="size-3.5" />
-                          Low resolution for {warnings.map((device) => device.name).join(", ")}
-                        </p>
-                      ) : null}
-
-                      {item.status !== "done" ? (
-                        <div className="mt-2.5 space-y-2.5">
-                          <div>
-                            <textarea
-                              value={item.description}
-                              onChange={(event) => patch(item.key, { description: event.target.value })}
-                              disabled={locked}
-                              rows={3}
-                              aria-label={`Description for ${item.title}`}
-                              placeholder="Describe the colors, mood and subject in 2–3 sentences. Unique text here is what SEO and AdSense reward."
-                              className={cn(inputClass, "resize-y text-[13px] leading-5")}
-                            />
-                            <div className="mt-1 flex items-center justify-between gap-3">
-                              <DescriptionWords value={item.description} />
-                              <CharCount value={item.description} max={2000} />
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => patch(item.key, { expanded: !item.expanded })}
-                            aria-expanded={item.expanded}
-                            className="inline-flex items-center gap-1 text-[12px] font-medium text-link hover:underline"
-                          >
-                            <ChevronDown className={cn("size-3.5 transition-transform", item.expanded && "rotate-180")} />
-                            {item.expanded ? "Hide link & search listing" : "Link & search listing"}
-                          </button>
-
-                          {item.expanded ? (
-                            <div className="space-y-3.5 rounded-xl border border-line p-3">
-                              <label className="block">
-                                <span className="mb-1 block text-[12px] font-medium text-fg-2">URL slug</span>
-                                <div className="flex gap-2">
-                                  <input
-                                    value={item.slug}
-                                    onChange={(event) => patch(item.key, { slug: slugify(event.target.value) })}
-                                    disabled={locked}
-                                    placeholder={slugify(item.title)}
-                                    className={cn(inputClass, "py-1.5 text-[13px]")}
-                                  />
-                                  <button
-                                    type="button"
-                                    disabled={locked}
-                                    onClick={() => patch(item.key, { slug: slugify(item.title) })}
-                                    className={cn(buttonClass.secondary, "shrink-0 whitespace-nowrap")}
-                                  >
-                                    From title
-                                  </button>
-                                </div>
-                                <span className="mt-1 block truncate text-[12px] text-fg-3">
-                                  {siteUrl.replace(/^https?:\/\//, "")}/wallpapers/
-                                  {item.slug || slugify(item.title) || "…"}
-                                </span>
-                              </label>
-
-                              <label className="block">
-                                <span className="mb-1 block text-[12px] font-medium text-fg-2">SEO title</span>
-                                <input
-                                  value={item.seoTitle}
-                                  onChange={(event) => patch(item.key, { seoTitle: event.target.value })}
-                                  disabled={locked}
-                                  placeholder={item.title}
-                                  className={cn(inputClass, "py-1.5 text-[13px]")}
-                                />
-                                <span className="mt-1 block text-right">
-                                  <CharCount value={item.seoTitle} max={60} />
-                                </span>
-                              </label>
-
-                              <label className="block">
-                                <span className="mb-1 block text-[12px] font-medium text-fg-2">Meta description</span>
-                                <textarea
-                                  value={item.seoDescription}
-                                  onChange={(event) => patch(item.key, { seoDescription: event.target.value })}
-                                  disabled={locked}
-                                  rows={2}
-                                  placeholder="Leave empty to reuse the description above."
-                                  className={cn(inputClass, "resize-y text-[13px] leading-5")}
-                                />
-                                <span className="mt-1 block text-right">
-                                  <CharCount value={item.seoDescription} max={160} />
-                                </span>
-                              </label>
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {item.status !== "queued" ? (
-                        <div className="mt-2.5">
-                          {item.status === "error" ? (
-                            <p className="flex items-start gap-1.5 text-[12px] text-danger">
-                              <X className="mt-px size-3.5 shrink-0" />
-                              {item.error}
-                            </p>
-                          ) : item.status === "done" ? (
-                            <p className="flex items-center gap-1.5 text-[12px] text-success">
-                              <CheckCircle2 className="size-3.5" />
-                              Uploaded ·{" "}
-                              <Link href={`/admin/wallpapers/${item.resultId}`} className="text-link hover:underline">
-                                Edit details
-                              </Link>
-                            </p>
-                          ) : (
-                            <>
-                              <div className="h-1.5 overflow-hidden rounded-full bg-surface">
-                                <div
-                                  className="h-full rounded-full bg-accent transition-[width] duration-300"
-                                  style={{ width: `${Math.round(item.progress * 100)}%` }}
-                                />
-                              </div>
-                              <p className="mt-1 flex items-center gap-1.5 text-[12px] capitalize text-fg-2">
-                                <Loader2 className="size-3 animate-spin" />
-                                {item.status}… {Math.round(item.progress * 100)}%
-                              </p>
-                            </>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
+              {items.map((item) => (
+                <QueueRow
+                  key={item.key}
+                  item={item}
+                  categories={categories}
+                  devices={devices}
+                  onPatch={(update) => patch(item.key, update)}
+                  onRemove={() => removeItem(item.key)}
+                />
+              ))}
             </ul>
           </Card>
         ) : (
@@ -475,48 +349,49 @@ export function Uploader({
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>Only upload artwork you created, AI art you generated, or images you are licensed to share.</li>
               <li>Use at least 2670 × 1878 for Duo inner, 1398 × 2034 for Duo outer, 1320 × 2868 for Pro Max.</li>
-              <li>Write each description right here in the queue — unique text per wallpaper helps SEO and approval.</li>
+              <li>
+                Write the description, the About section and the crop right here in the queue — unique text per
+                wallpaper is what SEO and approval reward.
+              </li>
             </ul>
           </div>
         )}
       </div>
 
       <div className="space-y-4 xl:sticky xl:top-6 xl:self-start">
-        <Card title="Apply to this batch" description="These settings are applied to every file in the queue.">
+        <Card
+          title="Apply to this batch"
+          description="Set these for every file in the queue at once. Each file can still be changed on its own below."
+        >
           <div className="space-y-5">
             <Field label="Status">
-              <StatusToggle value={status} onChange={setStatus} />
+              <StatusToggle value={batch.publishStatus} onChange={(value) => updateBatch({ publishStatus: value })} />
             </Field>
             <Field label="Category" htmlFor="batch-category">
-              <CategorySelect id="batch-category" options={categories} value={categoryId} onChange={setCategoryId} />
+              <CategorySelect
+                id="batch-category"
+                options={categories}
+                value={batch.categoryId}
+                onChange={(value) => updateBatch({ categoryId: value })}
+              />
             </Field>
             <Field label="Fits devices">
-              <ChipMultiSelect options={devices} value={deviceIds} onChange={setDeviceIds} emptyLabel="Add devices first" />
+              <ChipMultiSelect
+                options={devices}
+                value={batch.deviceIds}
+                onChange={(value) => updateBatch({ deviceIds: value })}
+                emptyLabel="Add devices first"
+              />
             </Field>
             <Field label="Tags" hint="Colors, moods, subjects — used for search.">
-              <TagInput name="tags" onChange={setTags} />
+              <TagInput name="tags" value={batch.tags} onChange={(value) => updateBatch({ tags: value })} />
             </Field>
-            <Field label="Source" htmlFor="batch-source">
-              <SourceSelect id="batch-source" value={sourceType} onChange={setSourceType} />
-            </Field>
-            {sourceType === "licensed" || sourceType === "public_domain" ? (
-              <>
-                <Field label="Credit name" htmlFor="batch-credit">
-                  <input id="batch-credit" value={creditName} onChange={(event) => setCreditName(event.target.value)} className={inputClass} />
-                </Field>
-                <Field label="Credit link" htmlFor="batch-credit-url">
-                  <input
-                    id="batch-credit-url"
-                    type="url"
-                    value={creditUrl}
-                    onChange={(event) => setCreditUrl(event.target.value)}
-                    className={inputClass}
-                    placeholder="https://"
-                  />
-                </Field>
-              </>
-            ) : null}
-            <Switch label="Featured" description="Show on the home page" checked={isFeatured} onChange={setIsFeatured} />
+            <Switch
+              label="Featured"
+              description="Show on the home page"
+              checked={batch.isFeatured}
+              onChange={(value) => updateBatch({ isFeatured: value })}
+            />
           </div>
         </Card>
         <div className="space-y-2">
@@ -539,5 +414,291 @@ export function Uploader({
         </div>
       </div>
     </div>
+  );
+}
+
+/** One file in the queue: the picture, its own copy of every field, and how far along it is. */
+function QueueRow({
+  item,
+  categories,
+  devices,
+  onPatch,
+  onRemove,
+}: {
+  item: QueueItem;
+  categories: TaxonomyOption[];
+  devices: DeviceOption[];
+  onPatch: (update: Partial<QueueItem>) => void;
+  onRemove: () => void;
+}) {
+  const uid = useId();
+  const locked = !isPending(item);
+  const warnings =
+    item.width && item.height
+      ? devices.filter((device) => {
+          const level = screenFit(item.width!, item.height!, device.width, device.height).level;
+          return level === "low" || level === "crop";
+        })
+      : [];
+
+  return (
+    <li className="p-3.5 sm:p-4">
+      <div className="flex gap-3 sm:gap-4">
+        <img src={item.objectUrl} alt="" className="h-20 w-12 shrink-0 rounded-lg bg-surface object-cover sm:h-24 sm:w-14" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-2">
+            <input
+              value={item.title}
+              onChange={(event) => onPatch({ title: event.target.value })}
+              disabled={locked}
+              aria-label="Title"
+              className={cn(inputClass, "py-1.5")}
+            />
+            {!locked ? (
+              <button
+                type="button"
+                onClick={onRemove}
+                aria-label="Remove"
+                className="grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface hover:text-danger"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            ) : null}
+          </div>
+          <p className="mt-1.5 truncate text-[12px] text-fg-3">
+            {item.width ? `${item.width} × ${item.height} · ` : ""}
+            {formatBytes(item.file.size)} · {item.file.name}
+          </p>
+          {warnings.length && item.status !== "done" ? (
+            <p className="mt-1 flex items-center gap-1 text-[12px] text-warning">
+              <AlertTriangle className="size-3.5" />
+              Low resolution for {warnings.map((device) => device.name).join(", ")}
+            </p>
+          ) : null}
+
+          {item.status !== "done" ? (
+            <div className="mt-2.5 space-y-2.5">
+              <div>
+                <textarea
+                  value={item.description}
+                  onChange={(event) => onPatch({ description: event.target.value })}
+                  disabled={locked}
+                  rows={3}
+                  aria-label={`Description for ${item.title}`}
+                  placeholder="Describe the colors, mood and subject in 2–3 sentences. Unique text here is what SEO and AdSense reward."
+                  className={cn(inputClass, "resize-y text-[13px] leading-5")}
+                />
+                <div className="mt-1 flex items-center justify-between gap-3">
+                  <DescriptionWords value={item.description} />
+                  <CharCount value={item.description} max={2000} />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onPatch({ expanded: !item.expanded })}
+                aria-expanded={item.expanded}
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-link hover:underline"
+              >
+                <ChevronDown className={cn("size-3.5 transition-transform", item.expanded && "rotate-180")} />
+                {item.expanded ? "Hide the rest of the details" : "All the other details"}
+              </button>
+            </div>
+          ) : null}
+
+          {item.status !== "queued" ? (
+            <div className="mt-2.5">
+              {item.status === "error" ? (
+                <p className="flex items-start gap-1.5 text-[12px] text-danger">
+                  <X className="mt-px size-3.5 shrink-0" />
+                  {item.error}
+                </p>
+              ) : item.status === "done" ? (
+                <p className="flex items-center gap-1.5 text-[12px] text-success">
+                  <CheckCircle2 className="size-3.5" />
+                  Uploaded ·{" "}
+                  <Link href={`/admin/wallpapers/${item.resultId}`} className="text-link hover:underline">
+                    Edit details
+                  </Link>
+                </p>
+              ) : (
+                <>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-surface">
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-300"
+                      style={{ width: `${Math.round(item.progress * 100)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 flex items-center gap-1.5 text-[12px] capitalize text-fg-2">
+                    <Loader2 className="size-3 animate-spin" />
+                    {item.status}… {Math.round(item.progress * 100)}%
+                  </p>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {item.expanded && item.status !== "done" ? (
+        <fieldset
+          disabled={locked}
+          className={cn(
+            "mt-3.5 space-y-5 rounded-2xl border border-line bg-surface/40 p-3.5 sm:p-4",
+            locked && "pointer-events-none opacity-60",
+          )}
+        >
+          <RowSection title="Filing">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Category" htmlFor={`${uid}-category`}>
+                <CategorySelect
+                  id={`${uid}-category`}
+                  options={categories}
+                  value={item.categoryId}
+                  onChange={(value) => onPatch({ categoryId: value })}
+                />
+              </Field>
+              <Field label="Status">
+                <StatusToggle value={item.publishStatus} onChange={(value) => onPatch({ publishStatus: value })} />
+              </Field>
+            </div>
+            <Field label="Tags" hint="Colors, moods, subjects — used for search.">
+              <TagInput name="tags" value={item.tags} onChange={(value) => onPatch({ tags: value })} />
+            </Field>
+            <Field label="Fits devices">
+              <ChipMultiSelect
+                options={devices}
+                value={item.deviceIds}
+                onChange={(value) => onPatch({ deviceIds: value })}
+                emptyLabel="Add devices first"
+              />
+            </Field>
+            <Switch
+              label="Featured"
+              description="Highlight on the home page"
+              checked={item.isFeatured}
+              onChange={(value) => onPatch({ isFeatured: value })}
+            />
+          </RowSection>
+
+          <RowSection
+            title="About this wallpaper"
+            description="Shown on the wallpaper page under its own heading. Everything else on that page is generated and repeats across the library — this is the part that is only about this picture."
+          >
+            <RichTextEditor
+              id={`${uid}-about`}
+              value={item.about}
+              onChange={(value) => onPatch({ about: value })}
+              rows={10}
+              placeholder={
+                "What is in the picture, and what it feels like.\n\n" +
+                "## Where the subject sits\n\n" +
+                "Say what the outer crop keeps and what the inner one shows, and whether the top is calm enough for the clock.\n\n" +
+                "## Who it suits\n\n" +
+                "A Lock Screen, a Home Screen behind app labels, a dark or a light clock."
+              }
+            />
+          </RowSection>
+
+          <RowSection
+            title="Screen crops"
+            description="Set where the subject is. Uploading cuts the iPhone Duo outer and inner, iPhone 18 Pro and Pro Max files around it."
+          >
+            {item.width && item.height ? (
+              <div className="mx-auto w-full" style={{ maxWidth: item.width >= item.height ? 420 : 240 }}>
+                <FocalPicker
+                  src={item.objectUrl}
+                  width={item.width}
+                  height={item.height}
+                  x={item.focalX}
+                  y={item.focalY}
+                  onChange={(x, y) => onPatch({ focalX: x, focalY: y })}
+                />
+              </div>
+            ) : (
+              <p className="text-[13px] text-fg-3">Reading the image…</p>
+            )}
+            <Switch
+              label="Lock Screen friendly"
+              description="The top third is calm enough for the clock; listed on the Lock Screen wallpapers page"
+              checked={item.lockScreenFriendly}
+              onChange={(value) => onPatch({ lockScreenFriendly: value })}
+            />
+          </RowSection>
+
+          <RowSection title="Link & search listing" description="Leave the search fields empty to use smart defaults.">
+            <Field label="URL slug" htmlFor={`${uid}-slug`}>
+              <div className="flex gap-2">
+                <input
+                  id={`${uid}-slug`}
+                  value={item.slug}
+                  onChange={(event) => onPatch({ slug: slugify(event.target.value) })}
+                  placeholder={slugify(item.title)}
+                  className={cn(inputClass, "py-2 text-[14px]")}
+                />
+                <button
+                  type="button"
+                  onClick={() => onPatch({ slug: slugify(item.title) })}
+                  className={cn(buttonClass.secondary, "shrink-0 whitespace-nowrap")}
+                >
+                  From title
+                </button>
+              </div>
+              <span className="mt-1.5 block truncate text-[12px] text-fg-3">
+                {siteUrl.replace(/^https?:\/\//, "")}/wallpapers/{item.slug || slugify(item.title) || "…"}
+              </span>
+            </Field>
+
+            <Field label="SEO title" htmlFor={`${uid}-seo-title`}>
+              <input
+                id={`${uid}-seo-title`}
+                value={item.seoTitle}
+                onChange={(event) => onPatch({ seoTitle: event.target.value })}
+                placeholder={item.title}
+                className={cn(inputClass, "py-2 text-[14px]")}
+              />
+              <span className="mt-1 block text-right">
+                <CharCount value={item.seoTitle} max={60} />
+              </span>
+            </Field>
+
+            <Field label="Meta description" htmlFor={`${uid}-seo-description`}>
+              <textarea
+                id={`${uid}-seo-description`}
+                value={item.seoDescription}
+                onChange={(event) => onPatch({ seoDescription: event.target.value })}
+                rows={2}
+                placeholder="Leave empty to reuse the description above."
+                className={cn(inputClass, "resize-y text-[14px] leading-5")}
+              />
+              <span className="mt-1 block text-right">
+                <CharCount value={item.seoDescription} max={160} />
+              </span>
+            </Field>
+          </RowSection>
+        </fieldset>
+      ) : null}
+    </li>
+  );
+}
+
+/** A titled block inside a queue row, so the drawer reads like the edit page it saves you. */
+function RowSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-3.5 border-t border-line pt-4 first:border-t-0 first:pt-0">
+      <div>
+        <h3 className="text-[14px] font-semibold tracking-tight">{title}</h3>
+        {description ? <p className="mt-0.5 text-[12px] leading-5 text-fg-2">{description}</p> : null}
+      </div>
+      {children}
+    </section>
   );
 }

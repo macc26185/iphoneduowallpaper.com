@@ -25,7 +25,6 @@ import {
   CharCount,
   ChipMultiSelect,
   DescriptionWords,
-  SourceSelect,
   StatusToggle,
   type TaxonomyOption,
 } from "./wallpaper-fields";
@@ -54,9 +53,6 @@ export function WallpaperEditor({
   const [tags, setTags] = useState(wallpaper.tags);
   const [status, setStatus] = useState(wallpaper.status);
   const [isFeatured, setIsFeatured] = useState(wallpaper.is_featured);
-  const [sourceType, setSourceType] = useState(wallpaper.source_type);
-  const [creditName, setCreditName] = useState(wallpaper.credit_name ?? "");
-  const [creditUrl, setCreditUrl] = useState(wallpaper.credit_url ?? "");
   const [seoTitle, setSeoTitle] = useState(wallpaper.seo_title ?? "");
   const [seoDescription, setSeoDescription] = useState(wallpaper.seo_description ?? "");
   const [previewKey, setPreviewKey] = useState(wallpaper.preview_key);
@@ -82,9 +78,6 @@ export function WallpaperEditor({
         tags,
         status,
         isFeatured,
-        sourceType,
-        creditName,
-        creditUrl,
         seoTitle,
         seoDescription,
         focalX: focal.x,
@@ -353,27 +346,6 @@ export function WallpaperEditor({
           <div className="space-y-5">
             <Field label="Fits devices">
               <ChipMultiSelect options={devices} value={deviceIds} onChange={setDeviceIds} />
-            </Field>
-          </div>
-        </Card>
-
-        <Card title="Source & credit" description="Only publish work you own or have permission to share.">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Source" htmlFor="source">
-              <SourceSelect id="source" value={sourceType} onChange={setSourceType} />
-            </Field>
-            <Field label="Credit name" htmlFor="credit-name">
-              <input id="credit-name" value={creditName} onChange={(event) => setCreditName(event.target.value)} className={inputClass} />
-            </Field>
-            <Field label="Credit link" htmlFor="credit-url" className="sm:col-span-2">
-              <input
-                id="credit-url"
-                type="url"
-                value={creditUrl}
-                onChange={(event) => setCreditUrl(event.target.value)}
-                className={inputClass}
-                placeholder="https://"
-              />
             </Field>
           </div>
         </Card>

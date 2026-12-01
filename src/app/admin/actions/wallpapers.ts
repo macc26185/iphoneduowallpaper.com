@@ -87,9 +87,12 @@ const fieldsSchema = z.object({
   tags: z.array(z.string()).max(30).default([]),
   status: z.enum(["draft", "published"]),
   isFeatured: z.boolean().default(false),
-  sourceType: z.enum(["original", "ai", "licensed", "public_domain"]).default("original"),
+  // Only the Android app still sends these; the panel leaves whatever is stored alone.
+  sourceType: z.enum(["original", "ai", "licensed", "public_domain"]).optional(),
   creditName: optionalText(120),
-  creditUrl: z.union([z.url({ protocol: /^https?$/, error: "Credit link must start with https://" }), z.literal("")]).nullish(),
+  creditUrl: z
+    .union([z.url({ protocol: /^https?$/, error: "Credit link must start with https://" }), z.literal("")])
+    .nullish(),
   seoTitle: optionalText(120),
   seoDescription: optionalText(320),
   // Absent from older clients (the Android app); then the stored values are left alone.
@@ -166,14 +169,14 @@ function rowFields(data: z.infer<typeof fieldsSchema>) {
     tags: normalizeTags(data.tags),
     status: data.status,
     is_featured: data.isFeatured,
-    source_type: data.sourceType,
-    credit_name: emptyToNull(data.creditName),
-    credit_url: emptyToNull(data.creditUrl),
     seo_title: emptyToNull(data.seoTitle),
     seo_description: emptyToNull(data.seoDescription),
     // Left alone when the client does not send it, so a save from the Android app — which knows
     // nothing about this field — cannot wipe copy someone spent time writing.
     ...(data.about !== undefined ? { about: emptyToNull(data.about) } : {}),
+    ...(data.sourceType !== undefined ? { source_type: data.sourceType } : {}),
+    ...(data.creditName !== undefined ? { credit_name: emptyToNull(data.creditName) } : {}),
+    ...(data.creditUrl !== undefined ? { credit_url: emptyToNull(data.creditUrl) } : {}),
     ...(data.focalX !== undefined ? { focal_x: Math.round(data.focalX * 1000) / 1000 } : {}),
     ...(data.focalY !== undefined ? { focal_y: Math.round(data.focalY * 1000) / 1000 } : {}),
     ...(data.lockScreenFriendly !== undefined ? { lock_screen_friendly: data.lockScreenFriendly } : {}),
